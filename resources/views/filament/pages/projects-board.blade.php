@@ -44,6 +44,7 @@
                 <option value="scadenza">Ordina: scadenza</option>
                 <option value="alfabetico">Ordina: nome (A-Z)</option>
                 <option value="stato">Ordina: stato</option>
+                <option value="inserimento">Ordina: inserimento (più recenti)</option>
             </select>
             <button type="button" wire:click="toggleMine" @class(['pb-chip', 'on' => $owner === auth()->id()])>👤 Assegnati a me</button>
             <button type="button" wire:click="$toggle('dueSoon')" @class(['pb-chip', 'on' => $dueSoon])>⏰ In scadenza</button>

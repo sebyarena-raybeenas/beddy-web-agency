@@ -221,3 +221,15 @@ it('filters by sales rep and changes priority from the list', function () {
 
     expect($mine->fresh()->priority)->toBe(ProjectPriority::Urgente);
 });
+
+it('sorts by insertion date, newest first', function () {
+    $old = boardProject('A', 'Vecchio');
+    $old->forceFill(['created_at' => now()->subDays(10)])->save();
+    $new = boardProject('B', 'Nuovo');
+    $mid = boardProject('C', 'Medio');
+    $mid->forceFill(['created_at' => now()->subDays(3)])->save();
+
+    $names = collect(Livewire::test(ProjectsBoard::class)->set('sort', 'inserimento')->viewData('projects'))->pluck('name')->all();
+
+    expect($names)->toBe(['Nuovo', 'Medio', 'Vecchio']);
+});

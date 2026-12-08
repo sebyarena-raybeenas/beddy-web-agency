@@ -57,7 +57,7 @@ class ProjectsBoard extends Page
     #[Url(as: 'commerciale')]
     public ?int $salesRep = null;
 
-    /** priorita | scadenza | alfabetico | stato */
+    /** priorita | scadenza | alfabetico | stato | inserimento */
     #[Url]
     public string $sort = 'scadenza';
 
@@ -262,6 +262,7 @@ class ProjectsBoard extends Page
     {
         match ($this->sort) {
             'alfabetico' => $query->orderBy('name')->orderBy('id'),
+            'inserimento' => $query->orderByDesc('created_at')->orderByDesc('id'),
             'priorita' => $query->orderByRaw(self::priorityOrderSql())
                 ->orderByRaw('due_date is null')->orderBy('due_date')->orderBy('name'),
             'stato' => $query->orderByRaw(self::statusOrderSql())->orderBy('name'),

@@ -166,3 +166,39 @@ it('skips completed activities, activities without owner or without due date', f
 
     expect(runReminders('2026-12-12'))->toBe(0);
 });
+
+it('sends one daily email per person summarising all their reminders', function () {
+    $sentMails = fn () => collect(app('mailer')->getSymfonyTransport()->messages())
+        ->map(fn ($m) => $m->getOriginalMessage());
+
+    $owner = User::factory()->create(['name' => 'Mario Responsabile', 'email' => 'mario@esempio.test']);
+    ownedProject('pronto_da_sviluppare', ['owner_id' => $owner->id, 'name' => 'Sito A']);
+    ownedProject('pronto_da_sviluppare', ['owner_id' => $owner->id, 'name' => 'Sito B']);
+    ownedActivity('2026-12-10', ['owner_id' => $owner->id, 'name' => 'Backup server']);
+
+    runReminders('2026-12-09');
+
+    $mails = $sentMails();
+    expect($mails)->toHaveCount(1)
+        ->and($mails->first()->getSubject())->toBe('Beddy: 3 promemoria per oggi')
+        ->and($mails->first()->getTo()[0]->getAddress())->toBe('mario@esempio.test')
+        ->and($mails->first()->getHtmlBody())->toContain('Sito A')->toContain('Sito B')->toContain('Backup server');
+
+    // Same day again: nothing new, no second email.
+    runReminders('2026-12-09');
+    expect($sentMails())->toHaveCount(1);
+});
+
+it('does not email inactive users and keeps the in-app reminders if the mail fails', function () {
+    $inactive = User::factory()->create(['is_active' => false]);
+    ownedProject('pronto_da_sviluppare', ['owner_id' => $inactive->id]);
+
+    $active = User::factory()->create();
+    ownedProject('pronto_da_sviluppare', ['owner_id' => $active->id]);
+
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+
+    expect(runReminders('2026-12-09'))->toBe(2)
+        ->and($active->notifications()->count())->toBe(1)
+        ->and($inactive->notifications()->count())->toBe(1);
+});

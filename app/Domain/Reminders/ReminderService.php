@@ -4,13 +4,16 @@ namespace App\Domain\Reminders;
 
 use App\Models\InternalActivity;
 use App\Models\Project;
+use App\Models\User;
 use App\Notifications\ActivityDeadlineReminder;
 use App\Notifications\DeadlineReminder;
 use App\Notifications\MaterialOverdueReminder;
 use App\Notifications\ProjectReadyReminder;
 use App\Notifications\ProjectReminder;
+use App\Notifications\ReminderDigest;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class ReminderService
 {
@@ -20,11 +23,19 @@ class ReminderService
     public const ACTIVITY_DAYS_BEFORE = 2;
 
     /**
+     * Reminders sent during this run, grouped by user, for the daily email.
+     *
+     * @var array<int, array{user: User, items: array<int, array{title: string, message: string, url: string}>}>
+     */
+    private array $digest = [];
+
+    /**
      * Sends the daily reminders to project owners; returns how many were sent.
      */
     public function run(CarbonImmutable $today): int
     {
         $sent = 0;
+        $this->digest = [];
 
         Project::query()
             ->whereNotNull('owner_id')
@@ -57,7 +68,34 @@ class ReminderService
 
         $sent += $this->remindActivities($today);
 
+        $this->sendDigests();
+
         return $sent;
+    }
+
+    /**
+     * One email per person with everything they were reminded of today. A mail failure
+     * (SMTP down, wrong credentials) is logged and never stops the in-app reminders.
+     */
+    private function sendDigests(): void
+    {
+        foreach ($this->digest as ['user' => $user, 'items' => $items]) {
+            if (! $user->is_active || blank($user->email)) {
+                continue;
+            }
+
+            try {
+                $user->notify(new ReminderDigest($items));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    private function collect(User $user, string $title, string $message, string $url): void
+    {
+        $this->digest[$user->id]['user'] = $user;
+        $this->digest[$user->id]['items'][] = ['title' => $title, 'message' => $message, 'url' => $url];
     }
 
     /**
@@ -80,7 +118,9 @@ class ReminderService
                     return;
                 }
 
-                $activity->owner->notify(new ActivityDeadlineReminder($activity, $today));
+                $notification = new ActivityDeadlineReminder($activity, $today);
+                $activity->owner->notify($notification);
+                $this->collect($activity->owner, $activity->name, $notification->message(), $activity->detailUrl());
                 $sent++;
             });
 
@@ -94,6 +134,7 @@ class ReminderService
         }
 
         $project->owner->notify($notification);
+        $this->collect($project->owner, $project->name, $notification->message(), $project->detailUrl());
 
         return 1;
     }
